@@ -6,15 +6,13 @@ Usage: py run_all.py
 import cmapss_baseline
 import cmapss_classify
 import cmapss_leadtime
-import predictive_maintenance
-import rule_baseline
+import make_figures
 
 STEPS = [
-    ("AI4I: three ML models (course script)", predictive_maintenance.main),
-    ("AI4I: physics-rule baseline", rule_baseline.main),
-    ("C-MAPSS: remaining-life regression", cmapss_baseline.main),
-    ("C-MAPSS: fail within 30 cycles", cmapss_classify.main),
+    ("C-MAPSS: remaining-life regression (single-cycle vs 10-cycle rolling)", cmapss_baseline.main),
+    ("C-MAPSS: fail within 30 cycles (single-sensor rule vs rolling ML)", cmapss_classify.main),
     ("C-MAPSS: lead time and early alerts", cmapss_leadtime.main),
+    ("Report figures", make_figures.main),
 ]
 
 ATTEMPTS = 3
