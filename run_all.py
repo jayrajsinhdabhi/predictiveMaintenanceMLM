@@ -5,6 +5,7 @@ Usage: py run_all.py
 """
 import cmapss_baseline
 import cmapss_classify
+import cmapss_improved
 import cmapss_leadtime
 import make_figures
 
@@ -12,6 +13,7 @@ STEPS = [
     ("C-MAPSS: remaining-life regression (RMSE)", cmapss_baseline.main),
     ("C-MAPSS: fail within 30 cycles (random forest vs logistic regression)", cmapss_classify.main),
     ("C-MAPSS: lead time and early alerts", cmapss_leadtime.main),
+    ("C-MAPSS: improved model (both datasets, tuned alert rule)", cmapss_improved.main),
     ("Report figures", make_figures.main),
 ]
 

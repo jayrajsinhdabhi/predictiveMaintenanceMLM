@@ -135,6 +135,18 @@ def make_models():
     }
 
 
+def require_consecutive(alert, engine_ids, cycles, k):
+    """Alert only when this cycle and the previous k-1 cycles of the same engine all alerted.
+    Causal: each decision uses only that engine's past and current cycles."""
+    out = np.zeros(len(alert), dtype=int)
+    for engine in np.unique(engine_ids):
+        idx = np.flatnonzero(engine_ids == engine)
+        idx = idx[np.argsort(cycles[idx])]
+        run = np.convolve(alert[idx].astype(int), np.ones(k, dtype=int))[:len(idx)]
+        out[idx] = (run >= k).astype(int)
+    return out
+
+
 def per_engine(engine_ids, rul, alert):
     """Lead time and early alerts for every engine.
 

@@ -11,7 +11,8 @@ The project asks whether machine learning can warn about jet engine failures ear
 
 ## Method
 
-- **Split:** each dataset's 100 run-to-failure engines are split 80/20 by engine (seed 42): 80 to fit, 20 held out. All cycles of an engine stay on one side.
+- **Split:** each dataset's run-to-failure engines are split 80/20 by engine (seed 42). FD001 has 100 engines (80 fit, 20 held out). FD002 has 260 (208 fit, 52 held out). All cycles of an engine stay on one side.
+- **Improved model:** trains on FD001 and FD002 together. Its alert rule (threshold and alerts-in-a-row) is tuned by 5-fold cross-validation on the fit engines only.
 - **Regimes:** FD002 has six operating conditions. Sensors can be standardized within each regime, with regimes found by K-means on the three operating settings. The normalization is fitted on the fit engines only.
 
 ## Setup
@@ -35,6 +36,7 @@ Or run one step:
 | `cmapss_baseline.py` | RUL regression: always-average baseline vs single-cycle vs 10-cycle rolling features (RMSE) |
 | `cmapss_classify.py` | Fail within 30 cycles: random forest vs logistic regression |
 | `cmapss_leadtime.py` | Lead time and early alerts on the test engines |
+| `cmapss_improved.py` | Improved model: both datasets together, tuned alert rule, compared with the current method |
 | `check_generalization.py` | Robustness: FD001 to FD001, FD002 to FD002, and FD001 to FD002 (transfer) |
 | `make_figures.py` | Generates the report figures under `maintenance_results/figures/` |
 
