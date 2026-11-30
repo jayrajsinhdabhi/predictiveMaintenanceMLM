@@ -1,23 +1,22 @@
-"""Step 2: C-MAPSS FD001 remaining-useful-life (RUL) regression.
+"""Step 1: C-MAPSS FD001 remaining-useful-life (RUL) regression, RMSE only.
 
-Compares three models on the 100 test engines (each scored at its last recorded cycle):
+Compares three predictors on the 100 test engines (each scored at its last recorded cycle):
 1. Always-average baseline
 2. Random forest using a single cycle's sensors
-3. Random forest using causal 10-cycle rolling features (raw + mean + trend)
+3. Random forest using causal 10-cycle rolling features
 """
 import csv
 
 import numpy as np
 from sklearn.ensemble import RandomForestRegressor
 
-from src.cmapss import (features, load_cmapss, nasa_score, rolling_features,
-                        test_last_rows, train_rul, varying_features)
+from src.cmapss import (features, load_cmapss, rolling_features, test_last_rows,
+                        train_rul, varying_features)
 from src.common import RESULTS, RUL_CAP, SEED, WINDOW
 
 
-def report(name, pred, true):
-    rmse = float(np.sqrt(np.mean((pred - true) ** 2)))
-    return dict(model=name, rmse=rmse, nasa_score=nasa_score(pred, true))
+def rmse(pred, true):
+    return float(np.sqrt(np.mean((pred - true) ** 2)))
 
 
 def main():
@@ -36,10 +35,6 @@ def main():
     X_train_roll = rolling_features(train, keep, window=WINDOW)
     X_test_roll = rolling_features(test, keep, window=WINDOW)[last]
 
-    print(f"Training rows: {len(train)}  |  raw features: {X_train_raw.shape[1]}, "
-          f"rolling features (window={WINDOW}): {X_train_roll.shape[1]}")
-    print(f"Test engines: {len(last)}  (each scored at its last recorded cycle)")
-
     rf_raw = RandomForestRegressor(n_estimators=200, min_samples_leaf=5,
                                    random_state=SEED, n_jobs=-1)
     rf_raw.fit(X_train_raw, y_train)
@@ -53,14 +48,14 @@ def main():
     naive = np.full(len(y_test), y_train.mean())
 
     summary = [
-        report("Always-average baseline", naive, y_test),
-        report("Random forest (single cycle)", pred_raw, y_test),
-        report(f"Random forest ({WINDOW}-cycle rolling)", pred_roll, y_test),
+        ("Always-average baseline", rmse(naive, y_test)),
+        ("Random forest (single cycle)", rmse(pred_raw, y_test)),
+        (f"Random forest ({WINDOW}-cycle rolling)", rmse(pred_roll, y_test)),
     ]
 
-    print(f"\n  {'model':32} {'RMSE (cycles)':>14} {'NASA score':>12}")
-    for r in summary:
-        print(f"  {r['model']:32} {r['rmse']:14.1f} {r['nasa_score']:12.0f}")
+    print(f"  {'model':32} {'RMSE (cycles)':>14}")
+    for name, value in summary:
+        print(f"  {name:32} {value:14.1f}")
 
     out = RESULTS / "cmapss_first_model.csv"
     out.parent.mkdir(exist_ok=True)

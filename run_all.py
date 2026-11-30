@@ -9,8 +9,8 @@ import cmapss_leadtime
 import make_figures
 
 STEPS = [
-    ("C-MAPSS: remaining-life regression (single-cycle vs 10-cycle rolling)", cmapss_baseline.main),
-    ("C-MAPSS: fail within 30 cycles (single-sensor rule vs rolling ML)", cmapss_classify.main),
+    ("C-MAPSS: remaining-life regression (RMSE)", cmapss_baseline.main),
+    ("C-MAPSS: fail within 30 cycles (random forest vs logistic regression)", cmapss_classify.main),
     ("C-MAPSS: lead time and early alerts", cmapss_leadtime.main),
     ("Report figures", make_figures.main),
 ]

@@ -4,9 +4,9 @@ Predictive maintenance experiments for the ENGI37926 Engineering Artificial Inte
 
 The project asks whether machine learning can warn about jet engine failures early enough to act, and how many false alarms that costs. It uses NASA's C-MAPSS turbofan degradation dataset (FD001: engines run to failure). The experiments cover:
 
-1. **Remaining useful life (RUL) regression:** predict how many cycles an engine has left.
-2. **Failure classification:** flag cycles where an engine will fail within 30 cycles, comparing a single-sensor threshold against three classifiers with rolling features.
-3. **Lead time:** how many cycles of warning the first alert gives, and how many false alarms each model raises.
+1. **Remaining useful life (RUL) regression:** predict how many cycles an engine has left (RMSE).
+2. **Failure warning:** flag cycles where an engine will fail within 30 cycles. Random forest (main model) vs logistic regression.
+3. **Lead time and false alarms:** how many cycles of warning the first alert gives, and how many early alerts each model raises.
 4. **Generalization:** whether a model trained on one operating condition works on another.
 
 ## Setup
@@ -27,9 +27,9 @@ Or run one step:
 
 | Script | What it does |
 |---|---|
-| `cmapss_baseline.py` | RUL regression: single-cycle vs 10-cycle rolling features vs the always-average baseline |
-| `cmapss_classify.py` | Fail within 30 cycles: single-sensor rule vs logistic regression, decision tree, and random forest |
-| `cmapss_leadtime.py` | Lead time on in-window engines, and early alerts across all 100 engines |
+| `cmapss_baseline.py` | RUL regression: always-average baseline vs single-cycle vs 10-cycle rolling features (RMSE) |
+| `cmapss_classify.py` | Fail within 30 cycles: random forest vs logistic regression |
+| `cmapss_leadtime.py` | Lead time and early alerts on the test engines |
 | `check_generalization.py` | Robustness: FD001 to FD001, FD002 to FD002, and FD001 to FD002 (transfer) |
 | `make_figures.py` | Generates the report figures under `maintenance_results/figures/` |
 
@@ -46,7 +46,7 @@ make_figures.py             report figures
 run_all.py                  runs the steps in order
 src/
   common.py                 paths and shared settings
-  cmapss.py                 C-MAPSS loading, labels, rolling features, models, lead-time metrics
+  cmapss.py                 C-MAPSS loading, labels, rolling features, models, lead-time summaries
 data/cmapss/                NASA C-MAPSS files (FD001 to FD004)
 ```
 
