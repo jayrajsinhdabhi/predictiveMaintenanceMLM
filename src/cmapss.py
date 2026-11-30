@@ -1,28 +1,83 @@
-"""C-MAPSS (FD001) loading, labels, causal rolling features, models, and lead-time summaries.
+"""C-MAPSS loading, engine split, regime normalization, causal rolling features, models,
+and lead-time summaries.
 
 Row layout: 0 engine id, 1 cycle, 2-4 operating settings, 5-25 sensors (21).
 """
 import numpy as np
+from sklearn.cluster import KMeans
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.linear_model import LogisticRegression
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 
-from src.common import DATA_CMAPSS, HORIZON, SEED, WINDOW
+from src.common import DATA_CMAPSS, HORIZON, SEED, TEST_FRACTION, WINDOW
 
 
-def load_cmapss():
-    """Return (training rows, test rows, true RUL at each test engine's last cycle)."""
-    train = np.loadtxt(DATA_CMAPSS / "train_FD001.txt")
-    test = np.loadtxt(DATA_CMAPSS / "test_FD001.txt")
-    rul_key = np.loadtxt(DATA_CMAPSS / "RUL_FD001.txt")
-    return train, test, rul_key
+def split_engines(rows, test_fraction=TEST_FRACTION, seed=SEED):
+    """Split by engine: every cycle of an engine goes to one side, never both.
+    Returns (fit rows, held-out rows)."""
+    engines = np.unique(rows[:, 0])
+    shuffled = np.random.default_rng(seed).permutation(engines)
+    held_out = shuffled[:int(round(len(engines) * test_fraction))]
+    mask = np.isin(rows[:, 0], held_out)
+    return rows[~mask], rows[mask]
 
 
-def varying_features(train):
-    """Mask over the 24 settings-and-sensor columns that change in training.
+def varying_features(rows):
+    """Mask over the 24 settings-and-sensor columns that change in the rows.
     Columns that never change carry no information, so they are dropped."""
-    return train[:, 2:].std(axis=0) > 0
+    return rows[:, 2:].std(axis=0) > 0
+
+
+class RegimeNormalizer:
+    """Standardize each sensor within its operating regime.
+
+    Regimes come from K-means on the three operating settings. Statistics are fitted on
+    the fit rows only, then applied to any rows. n_regimes=1 is plain standardization.
+    Operating settings are never changed, since they define the regime.
+    """
+    def __init__(self, n_regimes, keep, seed=SEED):
+        self.n_regimes = n_regimes
+        self.sensor_cols = np.flatnonzero(keep[3:]) + 5
+        self.seed = seed
+
+    def _regime(self, rows):
+        if self.n_regimes == 1:
+            return np.zeros(len(rows), dtype=int)
+        return self.kmeans_.predict(rows[:, 2:5])
+
+    def fit(self, rows):
+        if self.n_regimes > 1:
+            self.kmeans_ = KMeans(n_clusters=self.n_regimes, n_init=10,
+                                  random_state=self.seed).fit(rows[:, 2:5])
+        regime = self._regime(rows)
+        sensors = rows[:, self.sensor_cols]
+        self.stats_ = {r: (sensors[regime == r].mean(axis=0), sensors[regime == r].std(axis=0))
+                       for r in np.unique(regime)}
+        return self
+
+    def transform(self, rows):
+        out = rows.copy()
+        regime = self._regime(rows)
+        sensors = rows[:, self.sensor_cols]
+        for r, (mu, sd) in self.stats_.items():
+            m = regime == r
+            out[np.ix_(m, self.sensor_cols)] = (sensors[m] - mu) / np.where(sd > 0, sd, 1.0)
+        return out
+
+
+def prepare(sub, n_regimes, keep=None):
+    """Load one C-MAPSS dataset, split its engines 80/20, and normalize sensors by regime.
+
+    Returns (fit rows, held-out rows, keep mask). Pass the FD001 keep mask when preparing
+    FD002 so both datasets use the same columns.
+    """
+    rows = np.loadtxt(DATA_CMAPSS / f"train_{sub}.txt")
+    fit_rows, held_rows = split_engines(rows)
+    if keep is None:
+        keep = varying_features(fit_rows)
+    norm = RegimeNormalizer(n_regimes, keep).fit(fit_rows)
+    return norm.transform(fit_rows), norm.transform(held_rows), keep
 
 
 def features(rows, keep):
@@ -60,33 +115,13 @@ def rolling_features(rows, keep, window=WINDOW):
     return np.hstack([raw, means, trends])
 
 
-def train_rul(train):
-    """RUL for every training row = this engine's last cycle - this cycle (last row = 0)."""
-    rul = np.empty(len(train))
-    for engine in np.unique(train[:, 0]):
-        rows = train[:, 0] == engine
-        last_cycle = train[rows, 1].max()
-        rul[rows] = last_cycle - train[rows, 1]
-    return rul
-
-
-def test_last_rows(test):
-    """Index of each test engine's final recorded cycle, in engine-id order."""
-    picks = []
-    for engine in np.unique(test[:, 0]):
-        idx = np.flatnonzero(test[:, 0] == engine)
-        picks.append(idx[np.argmax(test[idx, 1])])
-    return np.array(picks)
-
-
-def test_rul_every_cycle(test, rul_key):
-    """Remaining life at EVERY test cycle. The key gives RUL at each engine's last cycle,
-    so an earlier cycle c has RUL = key + (last cycle - c)."""
-    rul = np.empty(len(test))
-    for i, engine in enumerate(np.unique(test[:, 0])):
-        rows = test[:, 0] == engine
-        last = test[rows, 1].max()
-        rul[rows] = rul_key[i] + (last - test[rows, 1])
+def rul_labels(rows):
+    """RUL for every row = this engine's last cycle - this cycle (last row = 0).
+    Works on any set of complete run-to-failure engines."""
+    rul = np.empty(len(rows))
+    for engine in np.unique(rows[:, 0]):
+        m = rows[:, 0] == engine
+        rul[m] = rows[m, 1].max() - rows[m, 1]
     return rul
 
 
@@ -103,8 +138,8 @@ def make_models():
 def per_engine(engine_ids, rul, alert):
     """Lead time and early alerts for every engine.
 
-    - has_window: True if the engine's observed history reaches within HORIZON cycles of failure.
-    - warned: True if an alert fired at any observed cycle for this engine.
+    - has_window: True if the engine's history reaches within HORIZON cycles of failure.
+    - warned: True if an alert fired at any cycle for this engine.
     - lead: RUL at the first alert (largest RUL among alerted cycles).
     - early_alerts: count of alerts with RUL > HORIZON (false-alarm cost).
     """

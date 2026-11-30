@@ -1,19 +1,16 @@
 """Step 3: C-MAPSS lead time and early alerts, random forest vs logistic regression.
 
-Evaluated on the 100 official test engines, each scored at every cycle.
-- In-window engine: its observed history reaches within HORIZON cycles of failure (25 of 100).
+Engines are split 80/20 by engine. The held-out engines all run to failure, so each one
+can be checked for warning time. Every held-out cycle is scored.
 - Lead time: cycles before failure at the engine's first alert.
-- Missed engine: an in-window engine that received no alert at all.
-- Early alert: an alert more than HORIZON cycles before failure, counted across all 100 engines.
+- Missed engine: an engine (within HORIZON cycles of failure at some point) that got no alert.
+- Early alert: an alert more than HORIZON cycles before failure, counted per held-out engine.
 
 Writes cmapss_leadtime.csv (summary per model) and cmapss_engine_leads.csv (one row per engine).
 """
 import csv
 
-import numpy as np
-
-from src.cmapss import (load_cmapss, make_models, per_engine, rolling_features, summarize,
-                        test_rul_every_cycle, train_rul, varying_features)
+from src.cmapss import make_models, per_engine, prepare, rolling_features, rul_labels, summarize
 from src.common import HORIZON, RESULTS, WINDOW
 
 
@@ -27,25 +24,21 @@ def write_csv(path, rows):
 
 
 def main():
-    train, test, rul_key = load_cmapss()
+    fit_rows, held_rows, keep = prepare("FD001", n_regimes=1)
 
-    y_train = (train_rul(train) <= HORIZON).astype(int)
-    keep = varying_features(train)
-    X_train = rolling_features(train, keep, window=WINDOW)
-    X_test = rolling_features(test, keep, window=WINDOW)
-    rul_test = test_rul_every_cycle(test, rul_key)
+    y_fit = (rul_labels(fit_rows) <= HORIZON).astype(int)
+    rul_held = rul_labels(held_rows)
+    X_fit = rolling_features(fit_rows, keep, WINDOW)
+    X_held = rolling_features(held_rows, keep, WINDOW)
 
     summaries, engine_rows = [], []
     for name, model in make_models().items():
-        model.fit(X_train, y_train)
-        rows = per_engine(test[:, 0], rul_test, model.predict(X_test))
+        model.fit(X_fit, y_fit)
+        rows = per_engine(held_rows[:, 0], rul_held, model.predict(X_held))
         summaries.append(summarize(name, rows))
         engine_rows += [dict(model=name, **r) for r in rows]
 
-    n_total = len(np.unique(test[:, 0]))
-    n_window = summaries[0]["engines_in_window"]
-    print(f"Official test: {n_window} engines near failure (within {HORIZON} cycles), "
-          f"{n_total} engines total\n")
+    print(f"Held-out engines: {summaries[0]['engines_in_window']} (all run to failure)\n")
     print(f"  {'model':21} {'warned':>8} {'missed':>6} {'lead median':>11} {'early alerts/engine':>20}")
     for s in summaries:
         warned = f"{s['warned']}/{s['engines_in_window']}"

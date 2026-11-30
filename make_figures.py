@@ -88,7 +88,7 @@ def fig_early_alerts():
     for i, v in enumerate(vals):
         ax.text(i, v + 0.05, f"{v:.2f}", ha="center", fontsize=9)
     ax.set_ylabel(f"Early alerts per engine (more than {HORIZON} cycles early)")
-    ax.set_title("False-alarm cost (100 test engines)")
+    ax.set_title("False-alarm cost (held-out engines)")
     save(fig, "fig_early_alerts.png")
 
 

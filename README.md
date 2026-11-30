@@ -9,6 +9,11 @@ The project asks whether machine learning can warn about jet engine failures ear
 3. **Lead time and false alarms:** how many cycles of warning the first alert gives, and how many early alerts each model raises.
 4. **Generalization:** whether a model trained on one operating condition works on another.
 
+## Method
+
+- **Split:** each dataset's 100 run-to-failure engines are split 80/20 by engine (seed 42): 80 to fit, 20 held out. All cycles of an engine stay on one side.
+- **Regimes:** FD002 has six operating conditions. Sensors can be standardized within each regime, with regimes found by K-means on the three operating settings. The normalization is fitted on the fit engines only.
+
 ## Setup
 
 ```

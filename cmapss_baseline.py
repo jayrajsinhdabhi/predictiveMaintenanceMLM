@@ -1,6 +1,7 @@
 """Step 1: C-MAPSS FD001 remaining-useful-life (RUL) regression, RMSE only.
 
-Compares three predictors on the 100 test engines (each scored at its last recorded cycle):
+Engines are split 80/20 by engine. Each held-out cycle is scored (RUL capped at 125).
+Compares three predictors:
 1. Always-average baseline
 2. Random forest using a single cycle's sensors
 3. Random forest using causal 10-cycle rolling features
@@ -10,8 +11,7 @@ import csv
 import numpy as np
 from sklearn.ensemble import RandomForestRegressor
 
-from src.cmapss import (features, load_cmapss, rolling_features, test_last_rows,
-                        train_rul, varying_features)
+from src.cmapss import features, prepare, rolling_features, rul_labels
 from src.common import RESULTS, RUL_CAP, SEED, WINDOW
 
 
@@ -20,37 +20,27 @@ def rmse(pred, true):
 
 
 def main():
-    train, test, rul_key = load_cmapss()
+    fit_rows, held_rows, keep = prepare("FD001", n_regimes=1)
 
-    y_train = np.minimum(train_rul(train), RUL_CAP)
-    keep = varying_features(train)
-    last = test_last_rows(test)
-    y_test = np.minimum(rul_key, RUL_CAP)
+    y_fit = np.minimum(rul_labels(fit_rows), RUL_CAP)
+    y_held = np.minimum(rul_labels(held_rows), RUL_CAP)
 
-    # Single-cycle features
-    X_train_raw = features(train, keep)
-    X_test_raw = features(test[last], keep)
+    def forest():
+        return RandomForestRegressor(n_estimators=200, min_samples_leaf=5,
+                                     random_state=SEED, n_jobs=-1)
 
-    # Causal rolling features (raw + trailing mean + trailing change over WINDOW cycles)
-    X_train_roll = rolling_features(train, keep, window=WINDOW)
-    X_test_roll = rolling_features(test, keep, window=WINDOW)[last]
+    rf_raw = forest().fit(features(fit_rows, keep), y_fit)
+    pred_raw = np.clip(rf_raw.predict(features(held_rows, keep)), 0, RUL_CAP)
 
-    rf_raw = RandomForestRegressor(n_estimators=200, min_samples_leaf=5,
-                                   random_state=SEED, n_jobs=-1)
-    rf_raw.fit(X_train_raw, y_train)
-    pred_raw = np.clip(rf_raw.predict(X_test_raw), 0, RUL_CAP)
+    rf_roll = forest().fit(rolling_features(fit_rows, keep, WINDOW), y_fit)
+    pred_roll = np.clip(rf_roll.predict(rolling_features(held_rows, keep, WINDOW)), 0, RUL_CAP)
 
-    rf_roll = RandomForestRegressor(n_estimators=200, min_samples_leaf=5,
-                                    random_state=SEED, n_jobs=-1)
-    rf_roll.fit(X_train_roll, y_train)
-    pred_roll = np.clip(rf_roll.predict(X_test_roll), 0, RUL_CAP)
-
-    naive = np.full(len(y_test), y_train.mean())
+    naive = np.full(len(y_held), y_fit.mean())
 
     summary = [
-        ("Always-average baseline", rmse(naive, y_test)),
-        ("Random forest (single cycle)", rmse(pred_raw, y_test)),
-        (f"Random forest ({WINDOW}-cycle rolling)", rmse(pred_roll, y_test)),
+        ("Always-average baseline", rmse(naive, y_held)),
+        ("Random forest (single cycle)", rmse(pred_raw, y_held)),
+        (f"Random forest ({WINDOW}-cycle rolling)", rmse(pred_roll, y_held)),
     ]
 
     print(f"  {'model':32} {'RMSE (cycles)':>14}")
@@ -61,9 +51,9 @@ def main():
     out.parent.mkdir(exist_ok=True)
     with out.open("w", newline="") as f:
         writer = csv.writer(f)
-        writer.writerow(["engine", "true_rul_capped", "pred_single_cycle", "predicted_rul"])
-        for engine, t, p_raw, p_roll in zip(range(1, len(y_test) + 1), y_test, pred_raw, pred_roll):
-            writer.writerow([engine, t, round(float(p_raw), 1), round(float(p_roll), 1)])
+        writer.writerow(["engine", "cycle_rul_capped", "pred_single_cycle", "predicted_rul"])
+        for engine, t, p_raw, p_roll in zip(held_rows[:, 0], y_held, pred_raw, pred_roll):
+            writer.writerow([int(engine), t, round(float(p_raw), 1), round(float(p_roll), 1)])
     print(f"\nSaved {out}")
 
 

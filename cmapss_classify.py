@@ -1,40 +1,38 @@
 """Step 2: C-MAPSS fail within 30 cycles? Random forest vs logistic regression.
 
-Each engine cycle is scored: 1 = the engine fails within HORIZON cycles, 0 = it does not.
+Engines are split 80/20 by engine. Each held-out cycle is scored:
+1 = the engine fails within HORIZON cycles, 0 = it does not.
 Reports caught failures, missed failures, false alarms, recall and precision.
 """
 import csv
 
 from sklearn.metrics import confusion_matrix, precision_score, recall_score
 
-from src.cmapss import (load_cmapss, make_models, rolling_features, test_rul_every_cycle,
-                        train_rul, varying_features)
+from src.cmapss import make_models, prepare, rolling_features, rul_labels
 from src.common import HORIZON, RESULTS, WINDOW
 
 
 def main():
-    train, test, rul_key = load_cmapss()
+    fit_rows, held_rows, keep = prepare("FD001", n_regimes=1)
 
-    y_train = (train_rul(train) <= HORIZON).astype(int)
-    y_test = (test_rul_every_cycle(test, rul_key) <= HORIZON).astype(int)
-
-    keep = varying_features(train)
-    X_train = rolling_features(train, keep, window=WINDOW)
-    X_test = rolling_features(test, keep, window=WINDOW)
+    y_fit = (rul_labels(fit_rows) <= HORIZON).astype(int)
+    y_held = (rul_labels(held_rows) <= HORIZON).astype(int)
+    X_fit = rolling_features(fit_rows, keep, WINDOW)
+    X_held = rolling_features(held_rows, keep, WINDOW)
 
     print(f"Task: fail within {HORIZON} cycles? ({WINDOW}-cycle rolling features)")
-    print(f"Training rows: {len(y_train)}, positives: {y_train.sum()}")
-    print(f"Test rows: {len(y_test)}, positives: {y_test.sum()}\n")
+    print(f"Fit cycles: {len(y_fit)}, positives: {y_fit.sum()}")
+    print(f"Held-out cycles: {len(y_held)}, positives: {y_held.sum()}\n")
 
     rows = []
     print(f"  {'model':21} {'caught':>6} {'missed':>6} {'false':>6} {'recall':>7} {'precision':>9}")
     for name, model in make_models().items():
-        model.fit(X_train, y_train)
-        alert = model.predict(X_test)
-        _, fp, fn, tp = confusion_matrix(y_test, alert, labels=[0, 1]).ravel()
+        model.fit(X_fit, y_fit)
+        alert = model.predict(X_held)
+        _, fp, fn, tp = confusion_matrix(y_held, alert, labels=[0, 1]).ravel()
         r = dict(model=name, caught=int(tp), missed=int(fn), false_alarms=int(fp),
-                 recall=round(recall_score(y_test, alert), 3),
-                 precision=round(precision_score(y_test, alert, zero_division=0), 3))
+                 recall=round(recall_score(y_held, alert), 3),
+                 precision=round(precision_score(y_held, alert, zero_division=0), 3))
         rows.append(r)
         print(f"  {name:21} {r['caught']:6d} {r['missed']:6d} {r['false_alarms']:6d} "
               f"{r['recall']:7.3f} {r['precision']:9.3f}")
