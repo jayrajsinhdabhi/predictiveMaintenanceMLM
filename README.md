@@ -38,18 +38,25 @@ Or run one step:
 | `cmapss_leadtime.py` | Lead time and early alerts on the test engines |
 | `cmapss_improved.py` | Improved model: both datasets together, tuned alert rule, compared with the current method |
 | `check_generalization.py` | Robustness: FD001 to FD001, FD002 to FD002, and FD001 to FD002 (transfer) |
+| `cmapss_splits.py` | Repeats the full experiment on five engine splits (seeds 42, 1, 2, 3, 4) |
 | `make_figures.py` | Generates the report figures under `maintenance_results/figures/` |
+| `make_report.py` | Builds `Maintenance_Report.pdf` from the saved results |
+| `make_presentation.py` | Builds `Maintenance_Presentation.pptx` from the saved results |
 
 Results are written to `maintenance_results/` (not tracked by git).
 
 ## Layout
 
 ```
-cmapss_baseline.py          step 1 entry point (RUL regression)
-cmapss_classify.py          step 2 entry point (fail within 30 cycles)
-cmapss_leadtime.py          step 3 entry point (lead time and early alerts)
+cmapss_baseline.py          RUL regression (step 1)
+cmapss_classify.py          fail within 30 cycles (step 2)
+cmapss_leadtime.py          lead time and early alerts (step 3)
+cmapss_improved.py          improved model: both datasets, tuned alert rule (step 4)
+cmapss_splits.py            five engine splits (step 5)
 check_generalization.py     robustness check across operating conditions
-make_figures.py             report figures
+make_figures.py             report figures (step 6)
+make_report.py              report PDF
+make_presentation.py        10-minute presentation (PowerPoint)
 run_all.py                  runs the steps in order
 src/
   common.py                 paths and shared settings

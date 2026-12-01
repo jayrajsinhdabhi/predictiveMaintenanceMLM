@@ -1,8 +1,8 @@
-"""Step 2: C-MAPSS fail within 30 cycles? Random forest vs logistic regression.
+"""Step 2: warn when an engine will fail within 30 cycles. Random forest vs logistic regression.
 
-Engines are split 80/20 by engine. Each held-out cycle is scored:
+Engines are split 80/20 by engine. Every held-out cycle is scored as:
 1 = the engine fails within HORIZON cycles, 0 = it does not.
-Reports caught failures, missed failures, false alarms, recall and precision.
+The script counts caught failures, missed failures, false alarms, recall and precision.
 """
 import csv
 
@@ -15,6 +15,7 @@ from src.common import HORIZON, RESULTS, WINDOW
 def main():
     fit_rows, held_rows, keep = prepare("FD001", n_regimes=1)
 
+    # Labels: 1 when remaining life is at most HORIZON cycles.
     y_fit = (rul_labels(fit_rows) <= HORIZON).astype(int)
     y_held = (rul_labels(held_rows) <= HORIZON).astype(int)
     X_fit = rolling_features(fit_rows, keep, WINDOW)
@@ -29,6 +30,7 @@ def main():
     for name, model in make_models().items():
         model.fit(X_fit, y_fit)
         alert = model.predict(X_held)
+        # confusion_matrix with labels [0, 1] gives [[tn, fp], [fn, tp]] in that order.
         _, fp, fn, tp = confusion_matrix(y_held, alert, labels=[0, 1]).ravel()
         r = dict(model=name, caught=int(tp), missed=int(fn), false_alarms=int(fp),
                  recall=round(recall_score(y_held, alert), 3),

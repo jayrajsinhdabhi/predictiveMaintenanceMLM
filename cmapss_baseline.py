@@ -1,10 +1,10 @@
-"""Step 1: C-MAPSS FD001 remaining-useful-life (RUL) regression, RMSE only.
+"""Step 1: remaining-useful-life (RUL) regression on C-MAPSS FD001, measured by RMSE.
 
-Engines are split 80/20 by engine. Each held-out cycle is scored (RUL capped at 125).
-Compares three predictors:
-1. Always-average baseline
-2. Random forest using a single cycle's sensors
-3. Random forest using causal 10-cycle rolling features
+The engines are split 80/20 by engine. Every held-out cycle is scored, with RUL capped
+at 125 cycles. Three predictors are compared:
+1. An always-average baseline (predicts the training mean for every cycle).
+2. A random forest that sees one cycle's sensors.
+3. A random forest that sees 10-cycle rolling features (current reading, trailing mean, trend).
 """
 import csv
 
@@ -16,12 +16,15 @@ from src.common import RESULTS, RUL_CAP, SEED, WINDOW
 
 
 def rmse(pred, true):
+    """Root mean squared error: the typical size of a prediction error, in cycles."""
     return float(np.sqrt(np.mean((pred - true) ** 2)))
 
 
 def main():
+    # One dataset, no regime normalization (FD001 has a single operating condition).
     fit_rows, held_rows, keep = prepare("FD001", n_regimes=1)
 
+    # Training and test targets, capped at RUL_CAP as is standard for C-MAPSS.
     y_fit = np.minimum(rul_labels(fit_rows), RUL_CAP)
     y_held = np.minimum(rul_labels(held_rows), RUL_CAP)
 
@@ -29,12 +32,15 @@ def main():
         return RandomForestRegressor(n_estimators=200, min_samples_leaf=5,
                                      random_state=SEED, n_jobs=-1)
 
+    # Model 2: single-cycle features. Predictions are clipped to the valid range.
     rf_raw = forest().fit(features(fit_rows, keep), y_fit)
     pred_raw = np.clip(rf_raw.predict(features(held_rows, keep)), 0, RUL_CAP)
 
+    # Model 3: rolling features.
     rf_roll = forest().fit(rolling_features(fit_rows, keep, WINDOW), y_fit)
     pred_roll = np.clip(rf_roll.predict(rolling_features(held_rows, keep, WINDOW)), 0, RUL_CAP)
 
+    # Model 1: always predict the training mean.
     naive = np.full(len(y_held), y_fit.mean())
 
     summary = [
@@ -47,6 +53,7 @@ def main():
     for name, value in summary:
         print(f"  {name:32} {value:14.1f}")
 
+    # Save each held-out cycle's true and predicted RUL, for inspection.
     out = RESULTS / "cmapss_first_model.csv"
     out.parent.mkdir(exist_ok=True)
     with out.open("w", newline="") as f:
